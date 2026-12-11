@@ -1062,10 +1062,11 @@ namespace ACP.NINA.Plugin.Dockables {
 
                 // The fingerprint, the template list, then the push. See
                 // TsSyncAllRunner.
+                var syncSettings = AcpSettings.Load();
                 var run = await TsSyncAllRunner
                     .RunAsync(client, fingerprintService, tsPush, profileId, profile.Name,
-                        wheelFilters, AcpSettings.Load().SyncMode, token,
-                        AcpSettings.Load().RotationEdgeMarginDeg)
+                        wheelFilters, syncSettings.SyncMode, token,
+                        syncSettings.RotationEdgeMarginDeg)
                     .ConfigureAwait(false);
                 var result = run.Push;
                 InvalidateProgressCaches();

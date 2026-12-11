@@ -60,7 +60,9 @@ namespace ACP.NINA.Plugin.Services {
         public double RotationEdgeMarginDeg { get; set; } = 0.0;
 
         public static double ClampRotationEdgeMargin(double value) =>
-            double.IsNaN(value) ? 0.0 : Math.Max(0.0, Math.Min(89.0, value));
+            double.IsNaN(value) ? 0.0 : Math.Max(0.0, Math.Min(MaxRotationEdgeMarginDeg, value));
+
+        public const double MaxRotationEdgeMarginDeg = 20.0;
 
         public static int ClampBinning(int value) => Math.Max(1, Math.Min(8, value));
 

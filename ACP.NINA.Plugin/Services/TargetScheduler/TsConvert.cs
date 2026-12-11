@@ -576,20 +576,18 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             }
         }
 
-        /// The gear template a row uses: its template_id, else its template
-        /// name, else an alias or a ts_names entry. Null when none matches, and
-        /// then the row is skipped with a note. There is no fallback to the
-        /// starred template.
         /// Keep a rotation away from 0 and 180 degrees by `marginDeg`, for a
         /// rotator limited to a half turn: at the edge of its range a small
         /// error puts the target angle just outside it. The angle is taken
         /// into [0, 360) and d = angle mod 180. A d under the margin moves up
         /// to the margin, a d over 180 minus the margin moves down to it, and
-        /// every other angle is returned normalised to [0, 360). A margin of 0 or less
-        /// (off) returns the angle untouched, and margins of 90 or more are
-        /// treated as off, since the two moves would cross.
+        /// every other angle is returned normalised to [0, 360). A margin of 0
+        /// or less (off) returns the angle untouched, and a margin over
+        /// AcpSettings.MaxRotationEdgeMarginDeg is treated as off too, so a
+        /// hand-edited settings file cannot turn every angle into the same two.
         public static double AdjustRotation(double angleDeg, double marginDeg) {
-            if (!(marginDeg > 0.0) || marginDeg >= 90.0 || double.IsNaN(angleDeg) || double.IsInfinity(angleDeg)) {
+            if (!(marginDeg > 0.0) || marginDeg > AcpSettings.MaxRotationEdgeMarginDeg
+                || double.IsNaN(angleDeg) || double.IsInfinity(angleDeg)) {
                 return angleDeg;
             }
             var a = angleDeg % 360.0;
@@ -600,6 +598,10 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             return result % 360.0;
         }
 
+        /// The gear template a row uses: its template_id, else its template
+        /// name, else an alias or a ts_names entry. Null when none matches, and
+        /// then the row is skipped with a note. There is no fallback to the
+        /// starred template.
         public static GearTemplate ResolveGearTemplate(List<GearTemplate> templates, FilterRow row) {
             if (templates == null || row == null) return null;
             if (!string.IsNullOrEmpty(row.TemplateId)) {

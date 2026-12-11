@@ -54,6 +54,8 @@ namespace ACP.NINA.Plugin.Tests {
         [Fact]
         public void ABadMarginIsTreatedAsOff() {
             Assert.Equal(0.0, TsConvert.AdjustRotation(0.0, -5.0));
+            Assert.Equal(0.0, TsConvert.AdjustRotation(0.0, 20.5));
+            Assert.Equal(20.0, TsConvert.AdjustRotation(0.0, 20.0));
             Assert.Equal(0.0, TsConvert.AdjustRotation(0.0, 90.0));
             Assert.Equal(0.0, TsConvert.AdjustRotation(0.0, double.NaN));
         }
@@ -112,6 +114,48 @@ namespace ACP.NINA.Plugin.Tests {
             }
         }
 
+        private static Dictionary<string, (double ra, double dec)> Centres(TargetSchedulerDb db) {
+            var all = new Dictionary<string, (double, double)>();
+            using (var cmd = db.Connection.CreateCommand()) {
+                cmd.CommandText = "SELECT name, ra, dec FROM target";
+                using (var r = cmd.ExecuteReader()) {
+                    while (r.Read()) all[r.GetString(0)] = (r.GetDouble(1), r.GetDouble(2));
+                }
+            }
+            return all;
+        }
+
+        [Fact]
+        public void MosaicPanelsAreLaidOutAtTheAdjustedAngle() {
+            // Plan at 0 with margin 5 must give the same panel centres as a
+            // plan at 5 with the margin off (the frames are shot at 5), and
+            // not the centres of a grid at 0.
+            Dictionary<string, (double ra, double dec)> adjusted, shotAtFive, atZero;
+            using (var tmp = new TempDir())
+            using (var db = TargetSchedulerDb.Open(TsFixtures.MakeDb(28, tmp.File("a.sqlite")))) {
+                Push(db, 5.0, TsTestPlans.Plan("m", targetName: "SNR-A", rot: 0.0, rows: 2, cols: 2));
+                adjusted = Centres(db);
+            }
+            using (var tmp = new TempDir())
+            using (var db = TargetSchedulerDb.Open(TsFixtures.MakeDb(28, tmp.File("b.sqlite")))) {
+                Push(db, 0.0, TsTestPlans.Plan("m", targetName: "SNR-A", rot: 5.0, rows: 2, cols: 2));
+                shotAtFive = Centres(db);
+            }
+            using (var tmp = new TempDir())
+            using (var db = TargetSchedulerDb.Open(TsFixtures.MakeDb(28, tmp.File("c.sqlite")))) {
+                Push(db, 0.0, TsTestPlans.Plan("m", targetName: "SNR-A", rot: 0.0, rows: 2, cols: 2));
+                atZero = Centres(db);
+            }
+            Assert.Equal(4, adjusted.Count);
+            foreach (var kv in adjusted) {
+                Assert.Equal(shotAtFive[kv.Key].ra, kv.Value.ra, 9);
+                Assert.Equal(shotAtFive[kv.Key].dec, kv.Value.dec, 9);
+            }
+            Assert.Contains(adjusted, kv =>
+                System.Math.Abs(kv.Value.ra - atZero[kv.Key].ra) > 1e-9
+                || System.Math.Abs(kv.Value.dec - atZero[kv.Key].dec) > 1e-9);
+        }
+
         [Fact]
         public void AResyncOfATargetStoredAtZeroUpdatesItToTheAdjustedAngle() {
             using (var tmp = new TempDir())
@@ -159,7 +203,7 @@ namespace ACP.NINA.Plugin.Tests {
             Assert.Equal(0.0, new AcpSettings().RotationEdgeMarginDeg);
             Assert.Equal(0.0, AcpSettings.ClampRotationEdgeMargin(-4));
             Assert.Equal(5.0, AcpSettings.ClampRotationEdgeMargin(5));
-            Assert.Equal(89.0, AcpSettings.ClampRotationEdgeMargin(400));
+            Assert.Equal(20.0, AcpSettings.ClampRotationEdgeMargin(400));
         }
     }
 }
