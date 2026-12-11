@@ -598,6 +598,17 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             return result % 360.0;
         }
 
+        /// The rotation to report to ACP for a target row. When Target
+        /// Scheduler holds exactly what the margin makes of the plan's angle,
+        /// that is the plan's own angle, because the adjustment is ours and
+        /// ACP must never see it as an edit or take it into a plan. Any other
+        /// value, such as one typed into Target Scheduler, is reported as it is.
+        public static double PlanRotationFor(double tsRotationDeg, double planAngleDeg, double marginDeg) {
+            if (!(marginDeg > 0.0)) return tsRotationDeg;
+            var adjusted = AdjustRotation(planAngleDeg, marginDeg);
+            return Math.Abs(tsRotationDeg - adjusted) < 0.001 ? planAngleDeg : tsRotationDeg;
+        }
+
         /// The gear template a row uses: its template_id, else its template
         /// name, else an alias or a ts_names entry. Null when none matches, and
         /// then the row is skipped with a note. There is no fallback to the

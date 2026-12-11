@@ -198,6 +198,64 @@ namespace ACP.NINA.Plugin.Tests {
             }
         }
 
+        [Theory]
+        [InlineData(5.0, 0.0, 5.0, 0.0)]      // the adjusted value reads back as the plan's own 0
+        [InlineData(175.0, 179.0, 5.0, 179.0)]
+        [InlineData(185.0, 180.0, 5.0, 180.0)]
+        [InlineData(10.0, 0.0, 5.0, 10.0)]    // an edit made in TS is reported as it is
+        [InlineData(0.0, 0.0, 5.0, 0.0)]      // TS still at the old unadjusted value: no match, reported as is
+        [InlineData(5.0, 0.0, 0.0, 5.0)]      // margin off: nothing is translated
+        [InlineData(47.0, 47.0, 5.0, 47.0)]
+        public void ARotationReadBackFromTsIsMappedToThePlanAngle(double ts, double plan, double margin, double expected) {
+            Assert.Equal(expected, TsConvert.PlanRotationFor(ts, plan, margin), 9);
+        }
+
+        [Fact]
+        public async Task TheSnapshotSentToAcpCarriesThePlanAngleNotTheAdjustedOne() {
+            using (var tmp = new TempDir()) {
+                var path = TsFixtures.MakeDb(28, tmp.File("schedulerdb.sqlite"));
+                var service = new TsPushService(
+                    new FakeContainerWatch(),
+                    p => TargetSchedulerDb.Open(path),
+                    () => TsTestPlans.FrozenNow
+                ) { DbPathOverride = path, MakeBackup = false };
+                var plan = TsTestPlans.Plan("a", targetName: "SNR-A", rot: 0.0, rows: 2, cols: 1);
+
+                var result = await service.PushAsync(
+                    new List<Plan> { plan }, TsTestPlans.Gear(), TsTestPlans.ProfileId,
+                    rotationEdgeMarginDeg: 5.0);
+                Assert.True(result.Success, result.Failure);
+
+                // Target Scheduler holds 5, ACP is told 0, on every panel.
+                using (var db = TargetSchedulerDb.Open(path)) {
+                    Assert.All(Rotations(db).Values, v => Assert.Equal(5.0, v));
+                }
+                var panels = (Newtonsoft.Json.Linq.JObject)result.PlanStates[0].BaseSnapshot["targets_by_panel"];
+                Assert.Equal(2, panels.Count);
+                foreach (var p in panels.Properties()) {
+                    Assert.Equal(0.0, (double)p.Value["rotation"]);
+                }
+                Assert.Equal(0.0, plan.Target.RotationDeg);
+            }
+        }
+
+        [Fact]
+        public void ARotationEditedInTsAfterTheSyncIsStillReportedToAcp() {
+            using (var tmp = new TempDir())
+            using (var db = TargetSchedulerDb.Open(TsFixtures.MakeDb(28, tmp.File("s.sqlite")))) {
+                var plan = TsTestPlans.Plan("a", targetName: "SNR-A", rot: 0.0);
+                Push(db, 5.0, plan);
+                using (var cmd = db.Connection.CreateCommand()) {
+                    cmd.CommandText = "UPDATE target SET rotation = 10 WHERE name = 'SNR-A'";
+                    cmd.ExecuteNonQuery();
+                }
+                var snap = TsState.BuildBaseSnapshot(
+                    db.ReadAll(TsTestPlans.ProfileId), plan, TsTestPlans.ProfileId,
+                    rotationEdgeMarginDeg: 5.0);
+                Assert.Equal(10.0, (double)snap["targets_by_panel"]["1,1"]["rotation"]);
+            }
+        }
+
         [Fact]
         public void TheSettingIsOffByDefaultAndClamped() {
             Assert.Equal(0.0, new AcpSettings().RotationEdgeMarginDeg);

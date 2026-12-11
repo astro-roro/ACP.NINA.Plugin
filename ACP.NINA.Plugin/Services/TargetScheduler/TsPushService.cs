@@ -352,7 +352,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                                 snapshot, plan, profileId, db.UserVersion, TsState.OperationPush,
                                 camera: camera),
                             BaseSnapshot = TsState.BuildBaseSnapshot(
-                                snapshot, plan, profileId, pushedProject, result.Outcome, camera),
+                                snapshot, plan, profileId, pushedProject, result.Outcome, camera,
+                                rotationEdgeMarginDeg),
                         });
                     }
                 } catch (Exception ex) {
