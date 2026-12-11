@@ -82,7 +82,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             long createDateUnix,
             IReadOnlyList<string> wheelFilters = null,
             DateTimeOffset? now = null,
-            string profileName = null
+            string profileName = null,
+            double rotationEdgeMarginDeg = 0.0
         ) {
             var payload = new TsSyncPayload {
                 ProfileId = profileId, ProfileName = profileName, WheelSlots = wheelFilters,
@@ -193,7 +194,10 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                     var target = plan.Target;
                     var raDeg = target?.CenterRaDeg ?? 0.0;
                     var decDeg = target?.CenterDecDeg ?? 0.0;
-                    var rotDeg = target?.RotationDeg ?? 0.0;
+                    // The plan's own angle is never changed; only the value written
+                    // to Target Scheduler is moved off the 0 and 180 edge, when the
+                    // rotation edge margin is set.
+                    var rotDeg = AdjustRotation(target?.RotationDeg ?? 0.0, rotationEdgeMarginDeg);
 
                     Telescope telescope = null;
                     Camera camera = null;
@@ -576,6 +580,26 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
         /// name, else an alias or a ts_names entry. Null when none matches, and
         /// then the row is skipped with a note. There is no fallback to the
         /// starred template.
+        /// Keep a rotation away from 0 and 180 degrees by `marginDeg`, for a
+        /// rotator limited to a half turn: at the edge of its range a small
+        /// error puts the target angle just outside it. The angle is taken
+        /// into [0, 360) and d = angle mod 180. A d under the margin moves up
+        /// to the margin, a d over 180 minus the margin moves down to it, and
+        /// every other angle is returned normalised to [0, 360). A margin of 0 or less
+        /// (off) returns the angle untouched, and margins of 90 or more are
+        /// treated as off, since the two moves would cross.
+        public static double AdjustRotation(double angleDeg, double marginDeg) {
+            if (!(marginDeg > 0.0) || marginDeg >= 90.0 || double.IsNaN(angleDeg) || double.IsInfinity(angleDeg)) {
+                return angleDeg;
+            }
+            var a = angleDeg % 360.0;
+            if (a < 0.0) a += 360.0;
+            var d = a % 180.0;
+            if (d >= marginDeg && d <= 180.0 - marginDeg) return a;
+            var result = d < marginDeg ? a - d + marginDeg : a - d + 180.0 - marginDeg;
+            return result % 360.0;
+        }
+
         public static GearTemplate ResolveGearTemplate(List<GearTemplate> templates, FilterRow row) {
             if (templates == null || row == null) return null;
             if (!string.IsNullOrEmpty(row.TemplateId)) {

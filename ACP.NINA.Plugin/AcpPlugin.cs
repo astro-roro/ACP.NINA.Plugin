@@ -111,6 +111,17 @@ namespace ACP.NINA.Plugin {
             }
         }
 
+        public double RotationEdgeMarginDeg {
+            get => settings.RotationEdgeMarginDeg;
+            set {
+                var clamped = AcpSettings.ClampRotationEdgeMargin(value);
+                if (settings.RotationEdgeMarginDeg == clamped) return;
+                settings.RotationEdgeMarginDeg = clamped;
+                settings.Save();
+                RaisePropertyChanged();
+            }
+        }
+
         public int ActionTimeoutMinutes {
             get => settings.ActionTimeoutMinutes;
             set {

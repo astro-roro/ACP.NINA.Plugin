@@ -91,6 +91,7 @@ Which plans **Sync for tonight** loads is set by **Which plans to load into Targ
 - **Auto-refresh plans every N seconds.** Off by default.
 - **Confirm before Sync to TS.** Off by default.
 - **Solve attempts for Sync for tonight.** 3 by default, 1 to 20. NINA's own plate solve settings are left alone.
+- **Rotation edge margin.** In degrees, 0 (off) by default. Keeps the rotation written to Target Scheduler this many degrees away from 0 and 180, for rotators limited to a half-turn range. With 5, a plan angle of 0 is written as 5 and 179 as 175. The plan in ACP keeps its own angle.
 - **Time limit for ACP actions.** 10 minutes by default, 0 for none. An action that runs over stops as if you had pressed Stop.
 
 ## Troubleshooting

@@ -36,7 +36,8 @@ namespace ACP.NINA.Plugin.Services {
             string profileName,
             IReadOnlyList<string> wheelFilters,
             SyncMode mode,
-            CancellationToken ct = default
+            CancellationToken ct = default,
+            double rotationEdgeMarginDeg = 0.0
         ) {
             // 1) The fingerprint, built the way Sync for tonight builds it,
             // with no solve.
@@ -86,7 +87,7 @@ namespace ACP.NINA.Plugin.Services {
             // record of what Target Scheduler holds never falls behind it.
             var result = new TsSyncAllResult();
             result.Push = await tsPush
-                .PushAsync(plans, gear, profileId, ct, wheelFilters, profileName)
+                .PushAsync(plans, gear, profileId, ct, wheelFilters, profileName, rotationEdgeMarginDeg)
                 .ConfigureAwait(false);
 
             // 5) Tell ACP what was written. A failure costs a warning, not

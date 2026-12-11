@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Rotation edge margin.** A new option, 0 (off) by default, keeps the rotation written to Target Scheduler this many degrees away from 0 and 180, for rotators limited to a half-turn range, where an angle on the edge can fall just outside the range after a plate solve. With a margin of 5, a plan angle of 0 is written as 5 and 179 as 175. Every mosaic panel gets the same angle, the plan in ACP keeps its own, and a re-sync updates targets already stored at the edge angle.
+
 ## 3.3.1 (2026-11-07)
 
 ### Added

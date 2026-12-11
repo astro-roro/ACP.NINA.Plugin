@@ -1064,7 +1064,8 @@ namespace ACP.NINA.Plugin.Dockables {
                 // TsSyncAllRunner.
                 var run = await TsSyncAllRunner
                     .RunAsync(client, fingerprintService, tsPush, profileId, profile.Name,
-                        wheelFilters, AcpSettings.Load().SyncMode, token)
+                        wheelFilters, AcpSettings.Load().SyncMode, token,
+                        AcpSettings.Load().RotationEdgeMarginDeg)
                     .ConfigureAwait(false);
                 var result = run.Push;
                 InvalidateProgressCaches();
