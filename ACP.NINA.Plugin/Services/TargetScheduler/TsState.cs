@@ -202,7 +202,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
         public static JObject BuildBaseSnapshot(
             TsSnapshot snap, Plan plan, string profileId,
             TsProject pushedProject = null, TsSyncOutcome outcome = null,
-            Camera camera = null
+            Camera camera = null,
+            double rotationEdgeMarginDeg = 0.0
         ) {
             var projectName = TsConvert.ProjectNameOf(plan);
             int rows, cols;
@@ -313,7 +314,10 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                         // Hours, matching what Target Scheduler stores.
                         { "ra", tgt.Ra },
                         { "dec", tgt.Dec },
-                        { "rotation", tgt.Rotation },
+                        // The plan's own angle when TS holds the margin-adjusted
+                        // one, so ACP never sees the adjustment as a change.
+                        { "rotation", TsConvert.PlanRotationFor(
+                            tgt.Rotation, plan.Target?.RotationDeg ?? 0.0, rotationEdgeMarginDeg) },
                         // 0 or 1, the last value both sides agreed on.
                         { "active", tgt.Active },
                     };

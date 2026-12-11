@@ -134,7 +134,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             string profileId,
             CancellationToken token = default,
             IReadOnlyList<string> wheelFilters = null,
-            string profileName = null
+            string profileName = null,
+            double rotationEdgeMarginDeg = 0.0
         );
 
         /// Every exposure template the profile holds now, read without
@@ -204,7 +205,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             string profileId,
             CancellationToken token = default,
             IReadOnlyList<string> wheelFilters = null,
-            string profileName = null
+            string profileName = null,
+            double rotationEdgeMarginDeg = 0.0
         ) {
             var result = new TsPushResult();
             plans = plans ?? new List<Plan>();
@@ -267,7 +269,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
 
                 TsSyncPayload payload;
                 try {
-                    payload = TsConvert.BuildPayload(plans, gear, profileId, clock(), wheelFilters, null, profileName);
+                    payload = TsConvert.BuildPayload(plans, gear, profileId, clock(), wheelFilters, null, profileName,
+                        rotationEdgeMarginDeg);
                     foreach (var kv in payload.FilterRenames) result.FilterRenames[kv.Key] = kv.Value;
                     result.FiltersNotOnWheel.AddRange(payload.FiltersNotOnWheel);
                 } catch (TsPushValidationException ex) {
@@ -349,7 +352,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                                 snapshot, plan, profileId, db.UserVersion, TsState.OperationPush,
                                 camera: camera),
                             BaseSnapshot = TsState.BuildBaseSnapshot(
-                                snapshot, plan, profileId, pushedProject, result.Outcome, camera),
+                                snapshot, plan, profileId, pushedProject, result.Outcome, camera,
+                                rotationEdgeMarginDeg),
                         });
                     }
                 } catch (Exception ex) {

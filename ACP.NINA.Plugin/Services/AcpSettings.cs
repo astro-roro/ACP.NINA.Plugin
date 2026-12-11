@@ -55,6 +55,15 @@ namespace ACP.NINA.Plugin.Services {
 
         public int? SolveOffset { get; set; }
 
+        /// Degrees to keep the rotation written to Target Scheduler away from
+        /// 0 and 180, for a rotator limited to a half turn. 0 is off.
+        public double RotationEdgeMarginDeg { get; set; } = 0.0;
+
+        public static double ClampRotationEdgeMargin(double value) =>
+            double.IsNaN(value) ? 0.0 : Math.Max(0.0, Math.Min(MaxRotationEdgeMarginDeg, value));
+
+        public const double MaxRotationEdgeMarginDeg = 20.0;
+
         public static int ClampBinning(int value) => Math.Max(1, Math.Min(8, value));
 
         public static int ClampSolveAttempts(int value) => Math.Max(1, Math.Min(20, value));
