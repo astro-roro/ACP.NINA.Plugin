@@ -295,7 +295,7 @@ namespace ACP.NINA.Plugin.Services {
             // what Target Scheduler holds never falls behind it.
             outcome.TsPush = await tsPush
                 .PushAsync(outcome.Selected.Cast<Plan>().ToList(), gear, profileId, token, wheelFilters,
-                    profile?.Name)
+                    profile?.Name, settingsReader().RotationEdgeMarginDeg)
                 .ConfigureAwait(false);
             outcome.Lines.Add(outcome.TsPush.Summary());
 

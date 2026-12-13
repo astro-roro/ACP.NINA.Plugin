@@ -164,7 +164,8 @@ namespace ACP.NINA.Plugin.Tests {
 
             public Task<TsPushResult> PushAsync(
                 IReadOnlyList<Plan> plans, GearResponse gear, string profileId, CancellationToken token = default,
-                IReadOnlyList<string> wheelFilters = null, string profileName = null
+                IReadOnlyList<string> wheelFilters = null, string profileName = null,
+                double rotationEdgeMarginDeg = 0.0
             ) {
                 events.Add("push");
                 var result = new TsPushResult { Success = true, Outcome = new TsSyncOutcome() };

@@ -213,6 +213,23 @@
                            Text="Time limit for ACP actions, minutes (0 for none)" />
             </Grid>
 
+            <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="60" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Height="24"
+                         Margin="0,0,8,0"
+                         VerticalContentAlignment="Center"
+                         Text="{Binding RotationEdgeMarginDeg}"
+                         ToolTip="Keeps Target Scheduler rotation this many degrees away from 0 and 180, for rotators limited to a half-turn range. 0 is off." />
+                <TextBlock Grid.Column="1"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           Text="Rotation edge margin, degrees (0 for off). Keeps Target Scheduler rotation this many degrees away from 0 and 180, for rotators limited to a half-turn range." />
+            </Grid>
+
             <TextBlock FontSize="14" FontWeight="Bold" Text="Binning" Margin="0,12,0,6" />
 
             <Grid Margin="0,0,0,4">

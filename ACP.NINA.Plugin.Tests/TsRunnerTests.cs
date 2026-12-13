@@ -56,10 +56,11 @@ namespace ACP.NINA.Plugin.Tests {
 
             public Task<TsPushResult> PushAsync(
                 IReadOnlyList<Plan> plans, GearResponse gear, string profileId, CancellationToken token = default,
-                IReadOnlyList<string> wheelFilters = null, string profileName = null
+                IReadOnlyList<string> wheelFilters = null, string profileName = null,
+                double rotationEdgeMarginDeg = 0.0
             ) {
                 stop.Cancel();
-                return inner.PushAsync(plans, gear, profileId, token, wheelFilters, profileName);
+                return inner.PushAsync(plans, gear, profileId, token, wheelFilters, profileName, rotationEdgeMarginDeg);
             }
 
             public Task<IReadOnlyList<TsExposureTemplate>> ReadTemplatesAsync(string profileId, CancellationToken token = default) =>

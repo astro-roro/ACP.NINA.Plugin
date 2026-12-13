@@ -82,7 +82,8 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             long createDateUnix,
             IReadOnlyList<string> wheelFilters = null,
             DateTimeOffset? now = null,
-            string profileName = null
+            string profileName = null,
+            double rotationEdgeMarginDeg = 0.0
         ) {
             var payload = new TsSyncPayload {
                 ProfileId = profileId, ProfileName = profileName, WheelSlots = wheelFilters,
@@ -193,7 +194,10 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                     var target = plan.Target;
                     var raDeg = target?.CenterRaDeg ?? 0.0;
                     var decDeg = target?.CenterDecDeg ?? 0.0;
-                    var rotDeg = target?.RotationDeg ?? 0.0;
+                    // The plan's own angle is never changed; only the value written
+                    // to Target Scheduler is moved off the 0 and 180 edge, when the
+                    // rotation edge margin is set.
+                    var rotDeg = AdjustRotation(target?.RotationDeg ?? 0.0, rotationEdgeMarginDeg);
 
                     Telescope telescope = null;
                     Camera camera = null;
@@ -570,6 +574,39 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                     });
                 }
             }
+        }
+
+        /// Keep a rotation away from 0 and 180 degrees by `marginDeg`, for a
+        /// rotator limited to a half turn: at the edge of its range a small
+        /// error puts the target angle just outside it. The angle is taken
+        /// into [0, 360) and d = angle mod 180. A d under the margin moves up
+        /// to the margin, a d over 180 minus the margin moves down to it, and
+        /// every other angle is returned normalised to [0, 360). A margin of 0
+        /// or less (off) returns the angle untouched, and a margin over
+        /// AcpSettings.MaxRotationEdgeMarginDeg is treated as off too, so a
+        /// hand-edited settings file cannot turn every angle into the same two.
+        public static double AdjustRotation(double angleDeg, double marginDeg) {
+            if (!(marginDeg > 0.0) || marginDeg > AcpSettings.MaxRotationEdgeMarginDeg
+                || double.IsNaN(angleDeg) || double.IsInfinity(angleDeg)) {
+                return angleDeg;
+            }
+            var a = angleDeg % 360.0;
+            if (a < 0.0) a += 360.0;
+            var d = a % 180.0;
+            if (d >= marginDeg && d <= 180.0 - marginDeg) return a;
+            var result = d < marginDeg ? a - d + marginDeg : a - d + 180.0 - marginDeg;
+            return result % 360.0;
+        }
+
+        /// The rotation to report to ACP for a target row. When Target
+        /// Scheduler holds exactly what the margin makes of the plan's angle,
+        /// that is the plan's own angle, because the adjustment is ours and
+        /// ACP must never see it as an edit or take it into a plan. Any other
+        /// value, such as one typed into Target Scheduler, is reported as it is.
+        public static double PlanRotationFor(double tsRotationDeg, double planAngleDeg, double marginDeg) {
+            if (!(marginDeg > 0.0)) return tsRotationDeg;
+            var adjusted = AdjustRotation(planAngleDeg, marginDeg);
+            return Math.Abs(tsRotationDeg - adjusted) < 0.001 ? planAngleDeg : tsRotationDeg;
         }
 
         /// The gear template a row uses: its template_id, else its template
