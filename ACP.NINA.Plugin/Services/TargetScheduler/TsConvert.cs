@@ -920,15 +920,29 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                     var cy = ((rows - 1) / 2.0 - i) * strideH;
                     var de = cx * cosR + cy * sinR;
                     var dn = -cx * sinR + cy * cosR;
-                    panels.Add(new Panel {
-                        Row = i,
-                        Col = j,
-                        RaDeg = raCentre + de / cosD,
-                        DecDeg = decCentre + dn,
-                    });
+                    double ra, dec;
+                    OnSky(raCentre + de / cosD, decCentre + dn, out ra, out dec);
+                    panels.Add(new Panel { Row = i, Col = j, RaDeg = ra, DecDeg = dec });
                 }
             }
             return panels;
+        }
+
+        /// A flat offset's result as a real position, the same as ACP's
+        /// _on_sky: a Dec past a pole comes down the far side, with RA turned
+        /// half way round, and RA is in [0, 360). A position already on the
+        /// sky comes back exactly as it was.
+        private static void OnSky(double raDeg, double decDeg, out double ra, out double dec) {
+            ra = raDeg;
+            dec = decDeg;
+            if (Math.Abs(dec) > 90.0) {
+                ra += 180.0;
+                dec = (dec > 0 ? 180.0 : -180.0) - dec;
+            }
+            ra %= 360.0;
+            if (ra < 0) ra += 360.0;
+            // Adding 360 to a tiny negative RA rounds to 360 itself.
+            if (ra >= 360.0) ra = 0.0;
         }
 
         // -- Small helpers ---------------------------------------------------

@@ -6,6 +6,12 @@
 
 - **Rotation edge margin.** A new option, 0 (off) by default, keeps the rotation written to Target Scheduler this many degrees away from 0 and 180, for rotators limited to a half-turn range, where an angle on the edge can fall just outside the range after a plate solve. With a margin of 5, a plan angle of 0 is written as 5 and 179 as 175. Every mosaic panel gets the same angle, the plan in ACP keeps its own, and a re-sync updates targets already stored at the edge angle.
 
+### Fixed
+
+- **Mosaics near RA 0 h and the poles.** A panel could be written to Target Scheduler with an RA below 0 h, or 24 h and above, or a Dec past 90. RA now wraps, and a Dec past a pole comes down the far side. The next sync corrects panels already stored that way. Other mosaics are unchanged.
+- **Frame counts for short and fractional subs.** The sub was cut to whole seconds or raised to 1 s before dividing, so an hour of 0.5 s subs counted as 3600 frames, not 7200, and a goal of an hour at 2.5 s could ask for 1800 frames, not 1440.
+- **The backup before a sync is complete.** It was a plain file copy, which could miss changes NINA had saved but not yet merged into the main file, or be damaged if NINA was writing at that moment. It now uses SQLite's own backup while the write lock is held. A sync that writes nothing no longer leaves a backup behind.
+
 ## 3.3.1 (2026-11-07)
 
 ### Added
