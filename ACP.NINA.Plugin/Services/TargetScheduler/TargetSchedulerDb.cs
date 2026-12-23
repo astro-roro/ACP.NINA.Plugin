@@ -134,18 +134,14 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
         // -- Backup ---------------------------------------------------------
 
         /// Copy the database beside itself before the first write of a run, the
-        /// way the Python extension does. A plain file copy rather than
-        /// SQLite's backup API, because the file is small and Target Scheduler
-        /// closes its connection between operations.
+        /// way the Python extension does.
         ///
-        /// The copy goes through an explicit stream rather than File.Copy,
-        /// which opens the source with FileShare.Read and therefore fails the
-        /// moment anything else has the database open for writing. A backup
-        /// that refuses to run whenever Target Scheduler happens to be looking
-        /// at the file is worse than no backup at all, because it stops the
-        /// sync. Taking the copy while another process could be mid-write is
-        /// the same exposure the Python extension has, and the container watch
-        /// is what keeps a real imaging run out of the way.
+        /// The copy is SQLite's own backup, so commits still in a -wal file are
+        /// in it. The push calls this while it holds the write lock and before
+        /// it has written anything, so nothing else can write during the copy.
+        /// It reads through a connection of its own, because SQLite refuses to
+        /// back up through the one holding the write transaction. A copy that
+        /// fails part way is removed.
         public static string BackupTo(string dbPath) {
             var stamp = DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
             var dir = Path.GetDirectoryName(dbPath) ?? string.Empty;
@@ -159,11 +155,11 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                 dst = Path.Combine(dir, $"{stem}-acpsync-{stamp}-{n}-backup{ext}");
             }
 
-            using (var src = new FileStream(
-                       dbPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var out_ = new FileStream(
-                       dst, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                src.CopyTo(out_);
+            try {
+                TsUploadCopy.CopyDatabase(dbPath, dst);
+            } catch {
+                TsUploadCopy.DeleteQuietly(dst);
+                throw;
             }
             return dst;
         }

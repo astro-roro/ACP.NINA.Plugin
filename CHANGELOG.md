@@ -10,8 +10,7 @@
 
 - **Mosaics near RA 0 h and the poles.** A panel could be written to Target Scheduler with an RA below 0 h, or 24 h and above, or a Dec past 90. RA now wraps, and a Dec past a pole comes down the far side. The next sync corrects panels already stored that way. Other mosaics are unchanged.
 - **Frame counts for short and fractional subs.** The sub was cut to whole seconds or raised to 1 s before dividing, so an hour of 0.5 s subs counted as 3600 frames, not 7200, and a goal of an hour at 2.5 s could ask for 1800 frames, not 1440.
-- **Frame counts for short and fractional subs.** The sub was cut to whole seconds or raised to 1 s before dividing, so an hour of 0.5 s subs counted as 3600 frames, not 7200, and a goal of an hour at 2.5 s could ask for 1800 frames, not 1440.
-- **The backup before a sync is complete.** It was a plain file copy, which could miss changes NINA had saved but not yet merged into the main file, or be damaged if NINA was writing at that moment. It now uses SQLite's own backup while the write lock is held. A sync that writes nothing no longer leaves a backup behind.
+- **The backup before a sync is complete.** It was a plain file copy, which could miss changes NINA had saved but not yet merged into the main file, or be damaged if NINA was writing at that moment. It now uses SQLite's own backup while the write lock is held. A sync that never gets as far as writing no longer leaves a backup behind.
 
 ## 3.3.1 (2026-11-07)
 

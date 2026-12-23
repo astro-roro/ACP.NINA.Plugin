@@ -116,7 +116,7 @@ namespace ACP.NINA.Plugin.Tests {
         }
 
         [Fact]
-        public void BackupSitsBesideTheDatabaseAndMatchesItByteForByte() {
+        public void BackupSitsBesideTheDatabaseAndMatchesItPageForPage() {
             using (var tmp = new TempDir()) {
                 var path = TsFixtures.MakeDb(28, tmp.File("schedulerdb.sqlite"));
                 var backup = TargetSchedulerDb.BackupTo(path);
@@ -125,7 +125,12 @@ namespace ACP.NINA.Plugin.Tests {
                 Assert.Equal(Path.GetDirectoryName(path), Path.GetDirectoryName(backup));
                 Assert.Contains("-acpsync-", Path.GetFileName(backup));
                 Assert.EndsWith("-backup.sqlite", backup);
-                Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(backup));
+                // SQLite's backup moves the counters in the 100 byte file
+                // header. Everything after it is the same bytes.
+                Assert.Equal(File.ReadAllBytes(path).Skip(100), File.ReadAllBytes(backup).Skip(100));
+                using (var db = TargetSchedulerDb.Open(backup)) {
+                    Assert.Equal(28, db.UserVersion);
+                }
 
                 // A second backup in the same second gets its own name rather
                 // than overwriting the first.

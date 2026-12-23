@@ -69,6 +69,122 @@ namespace ACP.NINA.Plugin.Tests {
             }
         }
 
+        private static SqliteConnection Nina(string path) {
+            var conn = new SqliteConnection(new SqliteConnectionStringBuilder {
+                DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false,
+            }.ToString());
+            conn.Open();
+            return conn;
+        }
+
+        private static void Exec(SqliteConnection conn, string sql) {
+            using (var cmd = conn.CreateCommand()) {
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private static void AddProject(SqliteConnection conn, string name) {
+            Exec(conn, "INSERT INTO project (profileId, name, state, priority) " +
+                       $"VALUES ('{TsTestPlans.ProfileId}', '{name}', 1, 1)");
+        }
+
+        private static List<string> ProjectNames(string path) {
+            using (var db = TargetSchedulerDb.Open(path)) {
+                return db.ReadAll(TsTestPlans.ProfileId).ProjectsById.Values
+                    .Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            }
+        }
+
+        /// Rejects three wrong backups: a copy of the main file alone, which
+        /// misses commits still in the -wal file; one taken before the write
+        /// lock, which misses what NINA saved in between; and one read through
+        /// the connection holding the lock, which SQLite refuses, so the push
+        /// would fail or never finish.
+        [Fact]
+        public async Task TheBackupHoldsWhatNinaCommittedUpToTheWriteAndThePushFinishes() {
+            using (var tmp = new TempDir()) {
+                var path = TsFixtures.MakeDb(28, tmp.File("schedulerdb.sqlite"));
+                using (var nina = Nina(path)) {
+                    Exec(nina, "PRAGMA journal_mode = WAL");
+                    Exec(nina, "PRAGMA wal_autocheckpoint = 0");
+                    AddProject(nina, "In the wal");
+                    // The clock is read as the plans are converted, which is
+                    // after the database is opened and before the write.
+                    var saved = false;
+                    var service = new TsPushService(
+                        new FakeContainerWatch(),
+                        _ => TargetSchedulerDb.Open(path),
+                        () => {
+                            if (!saved) AddProject(nina, "Just before the write");
+                            saved = true;
+                            return TsTestPlans.FrozenNow;
+                        });
+
+                    var push = Task.Run(() => service.PushAsync(
+                        TsTestPlans.ThreePlans(), TsTestPlans.Gear(), TsTestPlans.ProfileId));
+                    Assert.Same(push, await Task.WhenAny(push, Task.Delay(TimeSpan.FromSeconds(60))));
+                    var result = await push;
+
+                    Assert.True(result.Success, result.Failure);
+                    Assert.True(saved);
+                    Assert.Equal(new[] { "In the wal", "Just before the write" }, ProjectNames(result.BackupPath));
+                    Assert.Equal(5, ProjectNames(path).Count);
+                }
+            }
+        }
+
+        /// Rejects taking the backup before the write lock is held.
+        [Fact]
+        public async Task APushThatCannotGetTheLockWritesNothingAndLeavesNoBackup() {
+            using (var tmp = new TempDir()) {
+                var path = TsFixtures.MakeDb(28, tmp.File("schedulerdb.sqlite"));
+                using (var nina = Nina(path))
+                using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500))) {
+                    Exec(nina, "BEGIN IMMEDIATE");
+                    var service = new TsPushService(
+                        new FakeContainerWatch(),
+                        _ => {
+                            // Give up on the lock after a second, not ten.
+                            var db = TargetSchedulerDb.Open(path);
+                            Exec(db.Connection, "PRAGMA busy_timeout = 0");
+                            db.Connection.DefaultTimeout = 1;
+                            return db;
+                        },
+                        () => TsTestPlans.FrozenNow);
+
+                    var result = await service.PushAsync(
+                        TsTestPlans.ThreePlans(), TsTestPlans.Gear(), TsTestPlans.ProfileId, cts.Token);
+                    Exec(nina, "ROLLBACK");
+
+                    Assert.False(result.Success);
+                    Assert.Null(result.BackupPath);
+                    Assert.Empty(Directory.GetFiles(tmp.Path, "*acpsync*"));
+                    Assert.Empty(ProjectNames(path));
+                }
+            }
+        }
+
+        /// Rejects handing SQLite the path as a file: URI, where # ends the
+        /// path and % starts an escape.
+        [Fact]
+        public async Task ADatabaseInAFolderWithHashAndPercentIsPushedBackedUpAndCopied() {
+            using (var tmp = new TempDir()) {
+                var path = TsFixtures.MakeDb(28, tmp.File(Path.Combine("Rig #1 50%20", "schedulerdb.sqlite")));
+
+                var result = await ServiceFor(path).PushAsync(
+                    TsTestPlans.ThreePlans(), TsTestPlans.Gear(), TsTestPlans.ProfileId);
+
+                Assert.True(result.Success, result.Failure);
+                Assert.Equal(3, ProjectNames(path).Count);
+                Assert.Equal(Path.GetDirectoryName(path), Path.GetDirectoryName(result.BackupPath));
+                Assert.Empty(ProjectNames(result.BackupPath));
+                using (var copy = TsUploadCopy.Make(path, Path.GetDirectoryName(path))) {
+                    Assert.Equal(3, ProjectNames(copy.Path).Count);
+                }
+            }
+        }
+
         [Fact]
         public async Task NothingIsWrittenWhileATargetSchedulerContainerIsRunning() {
             using (var tmp = new TempDir()) {
