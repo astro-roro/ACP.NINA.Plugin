@@ -254,19 +254,6 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                 result.DbPath = db.DbPath;
                 result.UserVersion = db.UserVersion;
 
-                // 3) Back up before the transaction, so a failed write leaves
-                // the user with an exact copy of what they had.
-                if (MakeBackup) {
-                    try {
-                        result.BackupPath = TargetSchedulerDb.BackupTo(db.DbPath);
-                    } catch (Exception ex) {
-                        result.Failure =
-                            $"The Target Scheduler database could not be backed up, so nothing " +
-                            $"was written: {ex.Message}";
-                        return result;
-                    }
-                }
-
                 TsSyncPayload payload;
                 try {
                     payload = TsConvert.BuildPayload(plans, gear, profileId, clock(), wheelFilters, null, profileName,
@@ -292,12 +279,21 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                     return result;
                 }
 
-                // 4) The write, retried on a locked database.
+                // 3) The write, retried on a locked database. The backup is
+                // taken once the write lock is held and before the first write,
+                // so it is exactly what the user had. A retry takes a new one,
+                // because the lock was let go in between.
+                var backingUp = false;
                 try {
                     var attempts = 0;
                     result.Outcome = await db.RunWriteAsync(
                         conn => {
                             attempts++;
+                            if (MakeBackup) {
+                                backingUp = true;
+                                result.BackupPath = TargetSchedulerDb.BackupTo(db.DbPath);
+                                backingUp = false;
+                            }
                             return TsUpsert.Apply(conn, db.UserVersion, db.ColumnsByTable, payload);
                         },
                         token
@@ -328,12 +324,17 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                         "Target Scheduler's database stayed locked through three retries, so " +
                         "nothing was written. Close Target Scheduler's project view and try again.";
                     return result;
+                } catch (Exception ex) when (backingUp) {
+                    result.Failure =
+                        $"The Target Scheduler database could not be backed up, so nothing " +
+                        $"was written: {ex.Message}";
+                    return result;
                 } catch (Exception ex) {
                     result.Failure = $"The Target Scheduler write failed and was rolled back: {ex.Message}";
                     return result;
                 }
 
-                // 5) Read back what actually landed and stamp each plan, so the
+                // 4) Read back what actually landed and stamp each plan, so the
                 // next sync has a base to diff against.
                 try {
                     var snapshot = db.ReadAll(profileId);

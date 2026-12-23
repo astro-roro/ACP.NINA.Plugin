@@ -15,8 +15,7 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
     /// the same, which the merge in ACP depends on: it stamps those ids into
     /// each plan's link, and the writer finds TS rows by them.
     ///
-    /// (TargetSchedulerDb.BackupTo, the pre-push backup, still uses a raw
-    /// stream copy with the same WAL exposure. That is a follow-up.)
+    /// TargetSchedulerDb.BackupTo, the pre-push backup, uses the same copy.
     ///
     /// Dispose deletes the copy. The caller holds it in a using block, so it
     /// goes whether the upload worked or not.
@@ -48,26 +47,7 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             var dest = System.IO.Path.Combine(dir, $"acp-ts-upload-{Guid.NewGuid():N}.sqlite");
 
             try {
-                // Read-only open through the same gate the push uses: the
-                // 10 second busy timeout and the user_version check.
-                using (var source = TargetSchedulerDb.Open(dbPath, readOnly: true))
-                using (var target = new SqliteConnection(new SqliteConnectionStringBuilder {
-                    DataSource = dest,
-                    Mode = SqliteOpenMode.ReadWriteCreate,
-                    Pooling = false,
-                }.ToString())) {
-                    target.Open();
-                    source.Connection.BackupDatabase(target);
-
-                    // The backup copies page 1 as it is, so a source in WAL
-                    // mode gives a copy whose header says WAL. Put the copy
-                    // back in rollback mode, so it is one self-contained file
-                    // that ACP can open read-only with nothing beside it.
-                    using (var cmd = target.CreateCommand()) {
-                        cmd.CommandText = "PRAGMA journal_mode = DELETE";
-                        cmd.ExecuteScalar();
-                    }
-                }
+                CopyDatabase(dbPath, dest);
 
                 int version;
                 using (var check = new SqliteConnection(new SqliteConnectionStringBuilder {
@@ -89,6 +69,31 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             }
         }
 
+        /// Copy the database at `dbPath` to a new file at `dest` with SQLite's
+        /// backup API, through a read connection of its own.
+        internal static void CopyDatabase(string dbPath, string dest) {
+            // Read-only open through the same gate the push uses: the
+            // 10 second busy timeout and the user_version check.
+            using (var source = TargetSchedulerDb.Open(dbPath, readOnly: true))
+            using (var target = new SqliteConnection(new SqliteConnectionStringBuilder {
+                DataSource = dest,
+                Mode = SqliteOpenMode.ReadWriteCreate,
+                Pooling = false,
+            }.ToString())) {
+                target.Open();
+                source.Connection.BackupDatabase(target);
+
+                // The backup copies page 1 as it is, so a source in WAL
+                // mode gives a copy whose header says WAL. Put the copy
+                // back in rollback mode, so it is one self-contained file
+                // that ACP can open read-only with nothing beside it.
+                using (var cmd = target.CreateCommand()) {
+                    cmd.CommandText = "PRAGMA journal_mode = DELETE";
+                    cmd.ExecuteScalar();
+                }
+            }
+        }
+
         public static string HashFile(string path) {
             using (var sha = SHA256.Create())
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
@@ -101,7 +106,7 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
             DeleteQuietly(Path);
         }
 
-        private static void DeleteQuietly(string path) {
+        internal static void DeleteQuietly(string path) {
             foreach (var p in new[] { path, path + "-wal", path + "-shm", path + "-journal" }) {
                 try {
                     if (File.Exists(p)) File.Delete(p);
