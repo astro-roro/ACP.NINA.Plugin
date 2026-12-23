@@ -68,6 +68,38 @@ namespace ACP.NINA.Plugin.Tests {
             }
         }
 
+        /// One hour wanted and one hour shot. Rejects cutting the sub to whole
+        /// seconds, or raising it to 1 s, before dividing: 0.5 s gave 3600
+        /// frames and 2.5 s asked for 1800. A sub of 0 or less reads as 300 s.
+        [Theory]
+        [InlineData(0.5, 7200)]
+        [InlineData(2.5, 1440)]
+        [InlineData(15.0, 240)]
+        [InlineData(300.0, 12)]
+        [InlineData(0.0, 12)]
+        [InlineData(-5.0, 12)]
+        public void SubsAreCountedAtTheirTrueLength(double sub, int frames) {
+            using (var tmp = new TempDir()) {
+                var path = TsFixtures.MakeDb(28, tmp.File("subs.sqlite"));
+                using (var db = TargetSchedulerDb.Open(path)) {
+                    // One plan with rows made from goals, one with its own row.
+                    var row = TsTestPlans.Row("r1", "OIII", "OIII 3nm", sub, hours: 1.0);
+                    row.ActualHours = 1.0;
+                    var plans = new List<Plan> {
+                        TsTestPlans.Plan("goals", filterGoals: new Dictionary<string, FilterGoal> {
+                            { "Ha", new FilterGoal { TargetHours = 1.0, SubExposureS = sub, ActualHours = 1.0 } },
+                        }),
+                        TsTestPlans.Plan("rows", filterRows: new List<FilterRow> { row }),
+                    };
+                    TsUpsert.Apply(db, TsConvert.BuildPayload(
+                        plans, TsTestPlans.Gear(), TsTestPlans.ProfileId, TsTestPlans.FrozenNow));
+
+                    Assert.Equal(new long[] { frames, frames }, Column(db.Connection, "desired", "exposureplan"));
+                    Assert.Equal(new long[] { frames, frames }, Column(db.Connection, "acquired", "exposureplan"));
+                }
+            }
+        }
+
         [Fact]
         public void ThePushStillUpdatesEverythingItIsMeantTo() {
             // Only the insert-only columns are held back, not the whole row.

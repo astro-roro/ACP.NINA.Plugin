@@ -158,7 +158,7 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
         /// Python's round() is round half to even.
         public static int AcquiredFrames(FilterRow row) {
             return (int)Math.Round(
-                (row?.ActualHours ?? 0.0) * 3600.0 / Math.Max(1.0, SubS(row)),
+                (row?.ActualHours ?? 0.0) * 3600.0 / SubS(row),
                 MidpointRounding.ToEven);
         }
 
@@ -236,7 +236,7 @@ namespace ACP.NINA.Plugin.Services.TargetScheduler {
                 if (sub < FrameUnitBelowS) {
                     row.Unit = "fr";
                     row.TargetFrames = hours > 0
-                        ? Math.Max(1, (int)Math.Ceiling(hours * 3600.0 / Math.Max(1, (int)Math.Truncate(sub))))
+                        ? Math.Max(1, (int)Math.Ceiling(hours * 3600.0 / sub))
                         : 0;
                 } else {
                     row.Unit = "h";
